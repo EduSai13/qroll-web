@@ -134,3 +134,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.grid2 .btn{font-size:14px}
 #pp{display:none}
 @media print{@page{size:A4;margin:0}body{display:block!important;background:none!important;padding:0!important}body>*:not(#pp){display:none!important}body::before,body::after{display:none!important}#pp{display:block!important}#pp img{display:block;width:100%;page-break-after:always;break-after:page}}
+.gear{margin-left:auto;color:var(--cocoa)}
+.crow{display:flex;align-items:center;justify-content:space-between;margin-top:6px}.crow label{margin:0}
+input[type=color]{width:64px;height:40px;padding:2px;border-radius:10px;flex:none}
+input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--cocoa)}
+.chk{display:flex;align-items:center;gap:10px;font-weight:400;margin:10px 0}
+.slogo{display:block;height:84px;width:auto;margin:6px 0}.spv{display:block;width:100%;max-width:340px;border:1.5px solid var(--cocoa);border-radius:10px}
+#v-set .card{max-width:560px}#imd{max-width:420px;max-height:90vh;overflow:auto}#imp .rv{margin:2px 0}

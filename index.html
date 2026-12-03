@@ -4,7 +4,7 @@
 <title>QRoll</title><meta name="theme-color" content="#613627">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="stylesheet" href="style.css">
 </head><body>
-<header class="top"><img class="logo" src="assets/logo.png" alt="QRoll attendance tracker"></header>
+<header class="top"><img class="logo" src="assets/logo.png" alt="QRoll attendance tracker"><button class="ib gear" id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/></svg></button></header>
 <div class="perf"></div>
 <main>
 <section id="v-classes" class="view">
@@ -26,8 +26,9 @@
  <div id="ct-stu"><input id="q" type="search" placeholder="Search name or student number" style="margin-top:14px">
  <div id="slist" style="margin-top:14px"></div><div id="semp" class="empty" hidden><svg class="mas" viewBox="0 0 120 120" aria-hidden="true"><use href="#mascot"/></svg><b>No students yet</b><p>Tap Add Student to build this roster.</p></div>
  <button class="btn primary" id="sadd"><img src="icons/add.png" alt=""> Add Student</button>
+ <div class="grid2"><label class="btn ghost" for="imf">Import students (CSV)</label><button class="btn ghost" id="itpl">CSV template</button></div><input type="file" id="imf" accept=".csv,text/csv,text/plain" hidden>
  <h2>Print and export</h2>
- <div class="grid2"><button class="btn ghost" id="xr">Roster sheet (PNG)</button><button class="btn ghost" id="xi">All ID cards (ZIP)</button><button class="btn ghost" id="xpr">Print roster</button><button class="btn ghost" id="xpi">Print ID cards</button></div></div>
+ <div class="grid2"><button class="btn ghost" id="xr">Roster sheet (PNG)</button><button class="btn ghost" id="xi">All ID cards (ZIP)</button><button class="btn ghost" id="xq">All QR images (ZIP)</button><button class="btn ghost" id="xpr">Print roster</button><button class="btn ghost" id="xpi">Print ID cards</button></div></div>
  <div id="ct-cal" hidden><div id="ccal"></div></div>
  <button class="btn ghost" id="back"><img src="icons/back.png" alt=""> Back to classes</button>
 </section>
@@ -57,11 +58,34 @@
  </div>
 </section>
 <section id="v-sprof" class="view" hidden><div id="pbody"></div><button class="btn ghost" id="pback"><img src="icons/back.png" alt=""> Back to class</button></section>
+<section id="v-set" class="view" hidden>
+ <h2 class="big">Settings</h2>
+ <div class="card stack"><b class="ct">Names and wording</b>
+  <label for="s-term">What do you call a group of students?</label><select id="s-term"><option>Class</option><option>Program</option><option>Section</option><option>Course</option></select>
+  <label for="s-inst">Institution name</label><input id="s-inst" placeholder="e.g. RWRC Review Center" autocomplete="off">
+  <label for="s-advl">Adviser label</label><input id="s-advl" placeholder="Adviser" autocomplete="off">
+  <label for="s-adv">Adviser name</label><input id="s-adv" autocomplete="off">
+  <label for="s-sy">School year</label><input id="s-sy" placeholder="e.g. S.Y. 2025-2026" autocomplete="off"></div>
+ <div class="card stack"><b class="ct">Logo</b><img id="s-logo" class="slogo" alt="Current logo"><label class="btn ghost" for="s-lf">Choose a logo</label><input type="file" id="s-lf" accept="image/*" hidden><button class="btn ghost" id="s-lr">Use the QRoll logo</button></div>
+ <div class="card stack"><b class="ct">Card colors</b>
+  <div class="crow"><label for="c-bg">Page background</label><input type="color" id="c-bg"></div>
+  <div class="crow"><label for="c-panel">QR panel</label><input type="color" id="c-panel"></div>
+  <div class="crow"><label for="c-ink">Text and QR</label><input type="color" id="c-ink"></div>
+  <div class="crow"><label for="c-dot">Dots</label><input type="color" id="c-dot"></div>
+  <small>Colors that would make QR codes hard to scan are not allowed, and every code is checked before it is exported.</small>
+  <button class="btn ghost" id="s-cr">Reset colors</button></div>
+ <div class="card stack"><b class="ct">QR-only images</b>
+  <label class="chk"><input type="checkbox" id="s-nm"> Show the student's name under the QR</label>
+  <label class="chk"><input type="checkbox" id="s-id"> Show the student ID under the QR</label></div>
+ <div class="card stack"><b class="ct">Preview</b><img id="s-pv" class="spv" alt="ID card preview"></div>
+ <button class="btn ghost" id="sback"><img src="icons/back.png" alt=""> Back</button>
+</section>
 <section id="v-dash" class="view" hidden>
  <h2 class="big">Dashboard</h2><div id="dbody"></div>
  <h2>Export and backup</h2>
  <button class="btn ghost" id="xs">Export students (CSV)</button>
  <button class="btn ghost" id="xa">Export attendance (CSV)</button>
+ <button class="btn ghost" id="xall">All QR images, every program (ZIP)</button>
  <button class="btn ghost" id="xb">Save sync file (also a backup)</button>
  <label class="btn ghost" for="rf">Replace all data from a file</label><input type="file" id="rf" accept=".json,application/json" hidden>
 
@@ -79,6 +103,13 @@
 <div id="toast" role="status"></div>
 <dialog id="dlg"><p id="dmsg"></p><div class="row"><button class="btn ghost" id="dno">Cancel</button><button class="btn danger" id="dyes"></button></div></dialog>
 <dialog id="qd"><img id="qimg" alt="Student ID card with QR code"><p id="qcap"></p><button class="btn primary" id="qdl">Download ID card (PNG)</button><div class="row"><button class="btn ghost" id="qsh">Share</button><button class="btn ghost" id="qpl">QR only</button></div><button class="btn ghost" id="qx">Close</button></dialog><div id="pp"></div>
+<dialog id="imd"><b class="ct" style="font-size:18px">Import students</b><p id="imi"></p>
+ <label for="im-n">Name column (or first name)</label><select id="im-n"></select>
+ <label for="im-l">Last name column (optional)</label><select id="im-l"></select>
+ <label for="im-i">Student ID column</label><select id="im-i"></select>
+ <label class="chk"><input type="checkbox" id="im-f"> Names are written "Last, First"</label>
+ <div id="imp"></div><div class="row"><button class="btn ghost" id="im-x">Cancel</button><button class="btn primary" id="im-ok">Import</button></div></dialog>
+
 <svg width="0" height="0" style="position:absolute"><defs><symbol id="mascot" viewBox="0 0 120 120"><g>
 <ellipse cx="46" cy="112" rx="10" ry="5" fill="#E19E4E"/><ellipse cx="74" cy="112" rx="10" ry="5" fill="#E19E4E"/>
 <g transform="rotate(-18 96 98)"><rect x="82" y="84" width="30" height="26" rx="2" fill="#F5EADD" stroke="#613627" stroke-width="3"/><g fill="#613627"><rect x="85" y="87" width="4" height="4"/><rect x="93" y="87" width="4" height="4"/><rect x="101" y="87" width="4" height="4"/><rect x="85" y="103" width="4" height="4"/><rect x="93" y="103" width="4" height="4"/><rect x="101" y="103" width="4" height="4"/></g></g>
@@ -91,5 +122,5 @@
 <path d="M53 68 Q60 76 67 68" fill="none" stroke="#613627" stroke-width="3" stroke-linecap="round"/>
 <path d="M104 18 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z" fill="#FCD8A2" stroke="#613627" stroke-width="2" stroke-linejoin="round"/>
 </g></symbol></defs></svg>
-<script src="lib/zip.js"></script><script src="lib/cards.js"></script><script src="lib/qrcode.js"></script><script src="lib/jsQR.js"></script><script src="app.js"></script>
+<script src="lib/zx.js"></script><script src="lib/zip.js"></script><script src="lib/cards.js"></script><script src="lib/qrcode.js"></script><script src="lib/jsQR.js"></script><script src="app.js"></script>
 </body></html>

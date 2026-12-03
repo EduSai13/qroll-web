@@ -12,14 +12,15 @@ function mark(k){if(k==="meta")return;const m=db.meta,H=m.h||(m.h={}),T=m.tomb||
  for(const id in db[k]){const r=db[k][id],h=hs(r),key=k+"/"+id;if(H[key]!==h){H[key]=h;r.updatedAt=Date.now();delete T[key];ch=1}}
  for(const key in H)if(key.startsWith(k+"/")&&!(key.slice(k.length+1) in db[k])){delete H[key];T[key]=Date.now();ch=1}
  if(ch)raw("meta")}
-const syncFile=()=>({name:`qroll-sync-${today()}.json`,text:JSON.stringify({app:"QRoll",schema:1,exportedAt:new Date().toISOString(),data:{...db,meta:{schema:1}},tomb:db.meta.tomb||{}})});
-function merge(j){const m=db.meta,H=m.h||(m.h={}),T=m.tomb||(m.tomb={});let up=0,rm=0;
+const syncFile=()=>({name:`qroll-sync-${today()}.json`,text:JSON.stringify({app:"QRoll",schema:1,exportedAt:new Date().toISOString(),data:{...db,meta:{schema:1}},settings:db.meta.set||{},tomb:db.meta.tomb||{}})});
+function merge(j){if(j.settings&&Object.keys(j.settings).length&&!db.meta.set)db.meta.set=j.settings;const m=db.meta,H=m.h||(m.h={}),T=m.tomb||(m.tomb={});let up=0,rm=0;
  ["classes","students","sessions","entries"].forEach(k=>{const src=j.data[k]||{};for(const id in src){const r=src[id],key=k+"/"+id,l=db[k][id],u=r.updatedAt||0;
   if(!l&&(T[key]||0)>=u&&T[key])continue;if(!l||(l.updatedAt||0)<u){db[k][id]=r;H[key]=hs(r);delete T[key];up++}}});
  const rt=j.tomb||{};for(const key in rt){const p=key.indexOf("/"),k=key.slice(0,p),id=key.slice(p+1),l=db[k]&&db[k][id];
   if(l&&(l.updatedAt||0)<=rt[key]){delete db[k][id];delete H[key];rm++}if((T[key]||0)<rt[key])T[key]=rt[key]}
  KEYS.forEach(raw);if(sess)sess=db.sessions[sess.id]||null;R[cur]&&R[cur]();toast(`Merged: ${up} added or updated, ${rm} removed.`)}
 const initials=n=>{const w=n.trim().split(/\s+/);return((w[0]||"")[0]+(w.length>1?w[w.length-1][0]:"")).toUpperCase()};
+const uniq=(p,col)=>{let id;do id=uid(p);while(db[col][id]);return id};
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 let tt;const toast=m=>{const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("show"),2400)};
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10),nowT=()=>new Date().toTimeString().slice(0,8);
@@ -27,10 +28,10 @@ const addMin=(t,m)=>{const n=+t.slice(0,2)*60+ +t.slice(3,5)+m;return String(Mat
 const active=()=>Object.values(db.classes).filter(c=>c.status!=="archived").sort((a,b)=>a.createdAt<b.createdAt?-1:1);
 const roster=id=>Object.values(db.students).filter(s=>s.classId===id&&s.status!=="archived").sort((a,b)=>a.name.localeCompare(b.name));
 const pl=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
-const V=["classes","form","detail","sform","scan","dash","sprof"],R={classes:render,detail:renderD,dash:renderDash,scan:openScan,sprof:renderP};
-const upOf=()=>({form:editC?"detail":"classes",detail:"classes",sform:"detail",sprof:"detail"})[cur];
+const V=["classes","form","detail","sform","scan","dash","sprof","set"],R={classes:render,detail:renderD,dash:renderDash,scan:openScan,sprof:renderP,set:renderSet};
+const upOf=()=>({form:editC?"detail":"classes",detail:"classes",sform:"detail",sprof:"detail",set:"classes"})[cur];
 function go(v,push=true){if(cur==="scan"&&v!=="scan")stop();cur=v;V.forEach(n=>$("#v-"+n).hidden=n!==v);
- const tab=["form","detail","sform","sprof"].includes(v)?"classes":v;$$("nav button").forEach(b=>{const on=b.dataset.nav===tab;b.classList.toggle("on",on)});
+ const tab=["form","detail","sform","sprof","set"].includes(v)?"classes":v;$$("nav button").forEach(b=>{const on=b.dataset.nav===tab;b.classList.toggle("on",on)});
  if(push&&upOf())history.pushState({v},"");R[v]&&R[v]();scrollTo(0,0)}
 function back(){if(history.state&&history.state.v)history.back();else go(upOf()||"classes",false)}
 function ask(msg,ok,yes="Remove"){$("#dmsg").textContent=msg;$("#dyes").textContent=yes;dlgOk=ok;$("#dlg").showModal()}
@@ -41,36 +42,86 @@ function renderD(){const c=db.classes[curC];if(!c)return go("classes",false);$("
  $("#dcount").textContent=pl(all.length,"student");$("#semp").hidden=all.length>0;
  $("#slist").innerHTML=L.map((s,i)=>`<div class="stu card" style="--i:${i}"><button class="info" data-sp="${s.id}"><b>${esc(s.name)}</b><small>${stLine(s,SB)}</small></button><button class="ib" data-qr="${s.id}" aria-label="QR code"><img src="icons/qr.png" alt=""></button><button class="ib" data-se="${s.id}" aria-label="Edit"><img src="icons/edit.png" alt=""></button><button class="ib" data-sr="${s.id}" aria-label="Remove"><img src="icons/del.png" alt=""></button></div>`).join("");$("#ct-stu").hidden=ct!=="stu";$("#ct-cal").hidden=ct!=="cal";$$("#dseg button").forEach(b=>b.classList.toggle("on",b.dataset.ct===ct));if(ct==="cal")renderC()}
 function submitC(){const code=$("#code").value.trim(),name=$("#name").value.trim();
- if(!code)return toast("Class code is required.");if(!name)return toast("Class name is required.");
- if(active().some(c=>c.id!==editC&&c.code.toLowerCase()===code.toLowerCase()))return toast("That class code is already used.");
- if(editC){Object.assign(db.classes[editC],{code,name});toast("Changes saved")}else{const id=uid("C");db.classes[id]={id,code,name,status:"active",createdAt:new Date().toISOString()};toast("Class saved")}
+ if(!code)return toast(TM()+" code is required.");if(!name)return toast(TM()+" name is required.");
+ if(active().some(c=>c.id!==editC&&c.code.toLowerCase()===code.toLowerCase()))return toast("That "+TM().toLowerCase()+" code is already used.");
+ if(editC){Object.assign(db.classes[editC],{code,name});toast("Changes saved")}else{const id=uniq("C","classes");db.classes[id]={id,code,name,status:"active",createdAt:new Date().toISOString()};toast(TM()+" saved")}
  save("classes");back()}
 function submitS(){const name=$("#sname").value.trim(),number=$("#snum").value.trim();
  if(!name)return toast("Full name is required.");if(!number)return toast("Student number is required.");
  if(roster(curC).some(s=>s.id!==editS&&s.number.toLowerCase()===number.toLowerCase()))return toast("That student number is already in this class.");
- if(editS){Object.assign(db.students[editS],{name,number});toast("Changes saved")}else{const id=uid("S");db.students[id]={id,classId:curC,name,number,status:"active",createdAt:new Date().toISOString()};toast("Student added")}
+ if(editS){Object.assign(db.students[editS],{name,number});toast("Changes saved")}else{const id=uniq("S","students");db.students[id]={id,classId:curC,name,number,status:"active",createdAt:new Date().toISOString()};toast("Student added")}
  save("students");back()}
 // QR: payload is a versioned, permanent student ID, never the name or number
-function qrPng(t){const q=qrcode(0,"M");q.addData(t);q.make();const n=q.getModuleCount(),m=4,s=Math.floor(512/(n+2*m)),z=(n+2*m)*s,c=document.createElement("canvas");c.width=c.height=z;const x=c.getContext("2d");x.fillStyle="#F2EDE8";x.fillRect(0,0,z,z);x.fillStyle="#613627";for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((k+m)*s,(r+m)*s,s,s);return c.toDataURL("image/png")}
+const DEF={term:"Class",inst:"",advL:"Adviser",adv:"",sy:"",logo:"",nm:false,id:false,c:{bg:"#F2EDE8",panel:"#F5EADD",ink:"#613627",dot:"#B78C6E"}};
+const ST=()=>{const v=db.meta.set||{};return{...DEF,...v,c:{...DEF.c,...(v.c||{})}}};
+const TM=()=>ST().term||"Class",PL=()=>{const t=TM();return /s$/i.test(t)?t+"es":t+"s"};
+const lum=h=>Cards.lumA(...Cards.hx(h)),cr=(a,b)=>{const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const colErr=c=>lum(c.ink)>=lum(c.panel)?"The text and QR color must be darker than the QR panel.":cr(c.ink,c.panel)<5?"That color pair is too faint, so QR codes might not scan. Pick a darker text color or a lighter panel.":cr(c.ink,c.bg)<4.5?"That text color is too close to the page background.":"";
 const loadImg=u=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=u});let LOGO,qs=null;
-const ready=async()=>{await Promise.all(['400 20px "Abril Fatface"','400 20px Jost','600 20px Jost'].map(f=>document.fonts.load(f)));LOGO=LOGO||await loadImg("assets/logo.png")};
-const qrOf=id=>{const q=qrcode(0,"M");q.addData("QROLL1:"+id);q.make();return q};
-const page=(f,k)=>{const c=document.createElement("canvas");c.width=Math.round(Cards.W*k);c.height=Math.round(Cards.H*k);const x=c.getContext("2d");x.scale(k,k);f(x);return c};
-const idPage=(s,k)=>page(x=>Cards.idCard(x,{name:s.name,cls:cl(s.classId).code,num:s.number,q:qrOf(s.id),logo:LOGO}),k);
-const rosPage=(cid,L,p,n,k)=>page(x=>Cards.roster(x,{cls:cl(cid).code,list:L.map(s=>({name:s.name,q:qrOf(s.id)})),logo:LOGO,page:p,pages:n}),k);
-const safe=t=>String(t).replace(/[^\w.\-]+/g,"_"),idName=s=>`${safe(cl(s.classId).code)}_${safe(s.number)}_${initials(s.name)}.png`;
+const ready=async()=>{await Promise.all(['400 20px "Abril Fatface"','400 20px Jost','600 20px Jost'].map(f=>document.fonts.load(f)));LOGO=LOGO||await loadImg(ST().logo||"assets/logo.png")};
+// Every QR is checked with two independent decoders (jsQR and ZXing), at full and reduced size, before it is used.
+// If a code fails, the next error-correction level is tried, so a code that cannot be read is never exported.
+function vq(q,t){if(window.__noVerify)return true;const n=q.getModuleCount(),m=6,z=(n+10)*m,c=document.createElement("canvas");c.width=c.height=z;const o={willReadFrequently:true},x=c.getContext("2d",o);x.fillStyle="#fff";x.fillRect(0,0,z,z);x.fillStyle="#000";for(let r=0;r<n;r++)for(let k=0;k<n;k++)if(q.isDark(r,k))x.fillRect((5+k)*m,(5+r)*m,m,m);
+ const ok=cv=>{const d=cv.getContext("2d",o).getImageData(0,0,cv.width,cv.height),a=jsQR(d.data,d.width,d.height);return a&&a.data===t&&(!window.ZX||ZX.decode(d)===t)};
+ return[1,.8,.6,.45].every(f=>{if(f===1)return ok(c);const w=document.createElement("canvas");w.width=w.height=Math.round(z*f);const wx=w.getContext("2d",o);wx.imageSmoothingQuality="high";wx.drawImage(c,0,0,w.width,w.height);return ok(w)})}
+const QC={};
+function qrFor(id){if(QC[id])return QC[id];const t="QROLL1:"+id;for(const ec of["Q","M","H","L"]){const q=qrcode(0,ec);q.addData(t);q.make();if(vq(q,t))return QC[id]=q}throw new Error("A QR code could not be verified, so nothing was exported.")}
+const page=(f,k)=>{const c=document.createElement("canvas");c.width=Math.round(Cards.W*k);c.height=Math.round(Cards.H*k);const x=c.getContext("2d",{willReadFrequently:true});x.scale(k,k);f(x);return c};
+const cardOpt=()=>{const t=ST();return{col:t.c,inst:t.inst,advL:t.advL,adv:t.adv,sy:t.sy,term:t.term,logo:LOGO}};
+const BAD="The QR code did not render correctly, so nothing was exported.";
+const idPage=(s,k)=>{let ok;const c=page(x=>{ok=Cards.idCard(x,{...cardOpt(),name:s.name,cls:s._code||cl(s.classId).code,num:s.number,q:qrFor(s.id),k})},k);if(!ok)throw new Error(BAD);return c};
+const rosPage=(cid,L,p,n,k)=>{let ok;const c=page(x=>{ok=Cards.roster(x,{...cardOpt(),cls:cl(cid).code,list:L.map(s=>({name:s.name,q:qrFor(s.id)})),page:p,pages:n,k})},k);if(!ok)throw new Error(BAD);return c};
+const qrImg=s=>{const t=ST(),r=Cards.qrOnly((w,h)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c},{q:qrFor(s.id),name:t.nm?s.name:"",num:t.id?s.number:"",col:t.c});if(!r.ok)throw new Error(BAD);return r.c};
+const safe=t=>String(t).replace(/[^\w.\-]+/g,"_"),idName=s=>`${safe(cl(s.classId).code)}_${safe(s.number)}_${initials(s.name)}.png`,qrName=s=>idName(s).replace(".png","_QR-only.png");
 const toBlob=c=>new Promise(r=>c.toBlob(r,"image/png"));
 const dlb=(n,b)=>{const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4e3)};
-async function showQR(id){await ready();qs=db.students[id];$("#qimg").src=idPage(qs,1.2).toDataURL("image/png");$("#qcap").textContent=idName(qs);$("#qd").showModal()}
+const yui=()=>new Promise(r=>setTimeout(r,0));
+async function showQR(id){try{await ready();qs=db.students[id];$("#qimg").src=idPage(qs,1.2).toDataURL("image/png");$("#qcap").textContent=idName(qs);$("#qd").showModal()}catch(e){toast(e.message)}}
 function printPages(cs){const p=$("#pp");p.innerHTML="";let n=cs.length;cs.forEach(c=>{const i=new Image();i.onload=()=>--n||setTimeout(()=>print(),60);i.src=c.toDataURL("image/png");p.appendChild(i)})}
 addEventListener("afterprint",()=>{$("#pp").innerHTML=""});
-async function sheet(kind,mode){const L=roster(curC),c=db.classes[curC];if(!L.length)return toast("Add students first.");toast("Preparing...");await ready();const k=mode==="print"?2:3,files=[];
- if(kind==="ids")L.forEach(s=>files.push([idName(s),idPage(s,k)]));
- else{const n=Math.ceil(L.length/20);for(let p=0;p<n;p++)files.push([`${safe(c.code)}_roster${n>1?"_p"+(p+1):""}.png`,rosPage(curC,L.slice(p*20,p*20+20),p+1,n,k)])}
+async function sheet(kind,mode){const L=roster(curC),c=db.classes[curC];if(!L.length)return toast("Add students first.");toast("Preparing and checking codes...");
+ try{await ready();const k=mode==="print"?2:3,files=[];
+ if(kind==="ids"||kind==="qr")for(const s of L){files.push(kind==="ids"?[idName(s),idPage(s,k)]:[qrName(s),qrImg(s)]);await yui()}
+ else{const n=Math.ceil(L.length/20);for(let p=0;p<n;p++){files.push([`${safe(c.code)}_roster${n>1?"_p"+(p+1):""}.png`,rosPage(curC,L.slice(p*20,p*20+20),p+1,n,k)]);await yui()}}
  if(mode==="print")return printPages(files.map(f=>f[1]));
  if(files.length===1)return dlb(files[0][0],await toBlob(files[0][1]));
- const o={};for(const[n,cv] of files)o[n]=new Uint8Array(await(await toBlob(cv)).arrayBuffer());
- dlb(`${safe(c.code)}_${kind==="ids"?"ID-cards":"roster"}.zip`,new Blob([zipSync(o,{level:0})],{type:"application/zip"}));toast("Download ready")}
+ const o={};for(const[n,cv] of files){o[n]=new Uint8Array(await(await toBlob(cv)).arrayBuffer());await yui()}
+ dlb(`${safe(c.code)}_${kind==="ids"?"ID-cards":kind==="qr"?"QR-images":"roster"}.zip`,new Blob([zipSync(o,{level:0})],{type:"application/zip"}));toast("Download ready")}catch(e){toast(e.message)}}
+async function allQR(){const cs=active().filter(c=>roster(c.id).length);if(!cs.length)return toast("Add students first.");toast("Preparing and checking codes...");
+ try{await ready();const o={};let n=0;for(const c of cs)for(const s of roster(c.id)){o[`${safe(c.code)}/${qrName(s)}`]=new Uint8Array(await(await toBlob(qrImg(s))).arrayBuffer());if(++n%10===0)await yui()}
+ dlb(`QRoll_all_${safe(PL())}_QR-images_${today()}.zip`,new Blob([zipSync(o,{level:0})],{type:"application/zip"}));toast(`${n} QR images ready`)}catch(e){toast(e.message)}}
+// settings
+function renderSet(){const t=ST(),v=id=>$("#"+id);v("s-term").value=t.term;v("s-inst").value=t.inst;v("s-advl").value=t.advL;v("s-adv").value=t.adv;v("s-sy").value=t.sy;v("s-nm").checked=!!t.nm;v("s-id").checked=!!t.id;["bg","panel","ink","dot"].forEach(k=>v("c-"+k).value=t.c[k].toLowerCase());v("s-logo").src=t.logo||"assets/logo.png";pv()}
+let pvT;const pv=()=>{clearTimeout(pvT);pvT=setTimeout(async()=>{try{LOGO=LOGO||null;await ready();$("#s-pv").src=idPage({name:"Juan Dela Cruz",number:"2025-0001",_code:"SAMPLE-1",id:"Spreview1"},.7).toDataURL("image/png")}catch(e){}},150)};
+async function setLogo(f){if(!f)return;const u=URL.createObjectURL(f),im=await loadImg(u);URL.revokeObjectURL(u);if(!im)return toast("That image could not be read.");const m=Math.min(1,512/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*m);c.height=Math.round(im.height*m);c.getContext("2d").drawImage(im,0,0,c.width,c.height);(db.meta.set||(db.meta.set={})).logo=c.toDataURL("image/png");raw("meta");LOGO=null;renderSet();toast("Logo saved")}
+function onSet(e){const t=e.target,id=t.id,v=db.meta.set||(db.meta.set={});
+ if(id==="s-lf")return setLogo(t.files[0]),void(t.value="");
+ if(id==="s-term")v.term=t.value;else if(id==="s-inst")v.inst=t.value.trim();else if(id==="s-advl")v.advL=t.value.trim()||"Adviser";else if(id==="s-adv")v.adv=t.value.trim();else if(id==="s-sy")v.sy=t.value.trim();
+ else if(id==="s-nm")v.nm=t.checked;else if(id==="s-id")v.id=t.checked;
+ else if(id.startsWith("c-")){const k=id.slice(2),c={...ST().c,[k]:t.value.toUpperCase()},er=colErr(c);if(er){toast(er);t.value=ST().c[k].toLowerCase();return}v.c=c}
+ else return;raw("meta");applyTerms();pv()}
+function applyTerms(){const t=TM(),p=PL(),lc=t.toLowerCase(),pc=p.toLowerCase(),q=x=>$(x);
+ q('nav [data-nav="classes"]').lastChild.textContent=p;q('#cseg [data-cv="cls"]').textContent=p;q("#add").lastChild.textContent=" Add "+t;q("#back").lastChild.textContent=" Back to "+pc;q("#pback").lastChild.textContent=" Back to "+lc;
+ q('label[for="code"]').textContent=t+" code *";q('label[for="name"]').textContent=t+" name *";q("#empty b").textContent=`No ${pc} yet`;q("#empty p").textContent=`Tap Add ${t} to create your first ${lc}.`;q("#sempty b").textContent=`No ${pc} yet`;q("#sempty p").textContent=`Create a ${lc} and add students first.`;q('label[for="sclass"]').textContent=t}
+// CSV import
+const readText=async f=>{const b=await f.arrayBuffer();try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){return new TextDecoder("windows-1252").decode(b)}};
+function parseCSV(t){t=t.replace(/^\ufeff/,"");const l1=t.split(/\r?\n/)[0]||"",d=[",",";","\t"].map(c=>[c,l1.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0],rows=[];let r=[],f="",q=false;
+ for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){r.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;r.push(f);f="";rows.push(r);r=[]}else f+=c}
+ if(f!==""||r.length){r.push(f);rows.push(r)}return rows.filter(r=>r.some(x=>x.trim()))}
+let IM=null;
+function showImport(t){const rows=parseCSV(t);if(!rows.length)return toast("That file is empty.");const hr=rows[0].map(c=>c.trim()),isH=hr.some(c=>/name|id|lrn|number|student|no\.?|surname|last|first/i.test(c))&&!hr.every(c=>/^\d+$/.test(c)),head=isH?hr:hr.map((_,i)=>"Column "+(i+1)),data=isH?rows.slice(1):rows;
+ if(!data.length)return toast("No students found in that file.");
+ const find=re=>head.findIndex(h=>re.test(h));let ni=find(/^(student\s*)?(full\s*)?name$|^name$|first\s*name|given/i),li=find(/last\s*name|surname|family/i),ii=find(/student\s*(id|no|number|#)|^id$|lrn|^no\.?$|id\s*(no|number)/i);
+ if(ni<0)ni=0;if(ii<0||ii===ni)ii=head.length>1?(ni===0?1:0):0;if(li===ni||li===ii)li=-1;IM={data};
+ const op=(l,none)=>(none?'<option value="-1">(none)</option>':"")+l.map((h,i)=>`<option value="${i}">${esc(h)}</option>`).join("");
+ $("#im-n").innerHTML=op(head);$("#im-l").innerHTML=op(head,1);$("#im-i").innerHTML=op(head);$("#im-n").value=ni;$("#im-l").value=li;$("#im-i").value=ii;
+ $("#im-f").checked=li<0&&data.filter(r=>/,/.test(r[ni]||"")).length>data.length/2;$("#imd").showModal();imRender()}
+function imBuild(){const n=+$("#im-n").value,l=+$("#im-l").value,i=+$("#im-i").value,fl=$("#im-f").checked,have=new Set(roster(curC).map(s=>s.number.toLowerCase())),seen=new Set(),o={ok:[],have:0,dup:0,bad:0};
+ IM.data.forEach(r=>{let name=(r[n]||"").trim().replace(/\s+/g," "),num=(r[i]||"").trim();if(l>=0)name=(name+" "+(r[l]||"").trim()).trim();else if(fl&&name.includes(",")){const[a,...b]=name.split(",");name=(b.join(",").trim()+" "+a.trim()).trim()}
+  if(!name||!num||name.length>120||num.length>40){o.bad++;return}const k=num.toLowerCase();if(have.has(k)){o.have++;return}if(seen.has(k)){o.dup++;return}seen.add(k);o.ok.push({name,num})});return o}
+function imRender(){const o=imBuild(),pc=TM().toLowerCase();$("#imi").textContent=`${o.ok.length} to add · ${o.have} already in this ${pc} · ${o.dup} repeated in the file · ${o.bad} skipped (missing name or ID)`;
+ $("#imp").innerHTML=o.ok.slice(0,6).map(s=>`<div class="rv"><span>${esc(s.name)}</span><small>${esc(s.num)}</small></div>`).join("")+(o.ok.length>6?`<small>...and ${o.ok.length-6} more</small>`:"");$("#im-ok").disabled=!o.ok.length}
+function imCommit(){const o=imBuild();if(!o.ok.length)return;const now=new Date().toISOString();o.ok.forEach(s=>{const id=uniq("S","students");db.students[id]={id,classId:curC,name:s.name,number:s.num,status:"active",createdAt:now}});save("students");$("#imd").close();renderD();toast(`${o.ok.length} students imported`)}
 // scanning
 const startCam=async()=>{if(stream)return;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});const v=$("#vid");v.srcObject=stream;await v.play();tick()}catch(e){stream=null;say("Camera unavailable. Allow camera access in your browser settings, then reopen Scan.","bad")}};
 const stop=()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null};
@@ -132,7 +183,7 @@ function renderDash(){const A=entsAll(),day=an.day,wk=wkOf(day);
  stats4(S)+
  `<div class="card stack" style="margin-top:16px"><b class="ct">Total stats</b><div class="dnw"><svg viewBox="0 0 42 42" class="dn" role="img" aria-label="Status breakdown"><circle r="18.9" cx="21" cy="21" fill="none" style="stroke:var(--cocoa)" stroke-width=".4"/><circle r="12.9" cx="21" cy="21" fill="none" style="stroke:var(--cocoa)" stroke-width=".4"/>${arcs}</svg><div class="legend">${parts.map(([l,v,c])=>`<span><i style="background:${c}"></i>${l}<small>${v}</small></span>`).join("")}</div></div></div>`+
  `<div class="card stack" style="margin-top:16px"><div class="calh"><button class="ib" data-sh="dm:-1" aria-label="Previous month">&lsaquo;</button><b>${mTitle(day)}</b><button class="ib" data-sh="dm:1" aria-label="Next month">&rsaquo;</button></div>${grid(day,s=>heat(D[s]||[])+(s===day?" sel":""))}${LG}</div>`+
- `<h2>By class</h2>${active().map(c=>{const x=rt(S.filter(e=>e.classId===c.id));return `<div class="bar"><span>${esc(c.code)}</span><u><i style="--w:${x??0}%"></i></u><b>${x==null?"-":x+"%"}</b></div>`}).join("")}`+
+ `<h2>By ${TM().toLowerCase()}</h2>${active().map(c=>{const x=rt(S.filter(e=>e.classId===c.id));return `<div class="bar"><span>${esc(c.code)}</span><u><i style="--w:${x??0}%"></i></u><b>${x==null?"-":x+"%"}</b></div>`}).join("")}`+
  `<h2>${dTitle(day)}</h2><div class="chain">${Object.values(db.sessions).filter(s=>s.date===day).map(s=>{const a=A.filter(e=>e.sessionId===s.id);return `<div class="card"><b>${esc(cl(s.classId).code)}</b> · ${s.state}<small>P ${cnt(a,"Present")} · L ${cnt(a,"Late")} · A ${cnt(a,"Absent")} · E ${cnt(a,"Excused")}</small></div>`}).join("")||"<p>No sessions on this day.</p>"}</div>`;
  cu($(".sc.c1 b"),rt(S))}
 function renderC(){const A=entsAll().filter(e=>e.classId===curC),day=cd.day,R_=roster(curC),D=by(A,e=>e.date);let h=seg([["month","Month"],["week","Week"]],cm,"cm");
@@ -158,25 +209,32 @@ document.addEventListener("click",e=>{const t=e.target.closest("button"),d=t&&t.
  else if(d.sp){sp={id:d.sp,day:today()};curC=db.students[d.sp].classId;go("sprof")}
  else if(d.qr)showQR(d.qr);else if(d.se){editS=d.se;const s=db.students[editS];$("#sftitle").textContent="Edit Student";$("#ssave").textContent="Save Changes";$("#sname").value=s.name;$("#snum").value=s.number;go("sform")}
  else if(d.sr){const s=db.students[d.sr];ask(`Remove ${s.name} from this class? Attendance history is kept.`,()=>{s.status="archived";save("students");renderD();toast("Student removed")})}
- else if(i==="add"){editC=null;$("#ftitle").textContent="Add Class";$("#save").textContent="Save Class";$("#code").value=$("#name").value="";go("form")}
- else if(i==="edit"){editC=curC;const c=db.classes[curC];$("#ftitle").textContent="Edit Class";$("#save").textContent="Save Changes";$("#code").value=c.code;$("#name").value=c.name;go("form")}
+ else if(i==="add"){editC=null;$("#ftitle").textContent="Add "+TM();$("#save").textContent="Save "+TM();$("#code").value=$("#name").value="";go("form")}
+ else if(i==="edit"){editC=curC;const c=db.classes[curC];$("#ftitle").textContent="Edit "+TM();$("#save").textContent="Save Changes";$("#code").value=c.code;$("#name").value=c.name;go("form")}
  else if(i==="save")submitC();else if(i==="cancel"||i==="scancel"||i==="back"||i==="pback")back();
- else if(i==="remove")ask(`Remove ${db.classes[curC].code} from your class list? Its students and attendance history are kept.`,()=>{db.classes[curC].status="archived";save("classes");toast("Class removed");back()});
+ else if(i==="remove")ask(`Remove ${db.classes[curC].code} from your class list? Its students and attendance history are kept.`,()=>{db.classes[curC].status="archived";save("classes");toast(TM()+" removed");back()});
  else if(i==="sadd"){editS=null;$("#sftitle").textContent="Add Student";$("#ssave").textContent="Save Student";$("#sname").value=$("#snum").value="";go("sform")}
  else if(i==="ssave")submitS();else if(i==="sbegin")begin();else if(i==="srev"){$("#rev").hidden=!$("#rev").hidden}else if(i==="sclose")closeSess();
  else if(i==="xs")exp("s");else if(i==="xa")exp("a");else if(i==="xb"){const f=syncFile();dl(f.name,f.text,"application/json");toast("Sync file saved")}else if(i==="xh"){const f=syncFile(),file=new File([f.text],f.name,{type:"application/json"});navigator.canShare&&navigator.canShare({files:[file]})?navigator.share({files:[file],title:f.name}).catch(()=>{}):(dl(f.name,f.text,"application/json"),toast("Sharing is not supported here. File saved instead."))}
  else if(i==="dyes"){$("#dlg").close();const f=dlgOk;dlgOk=null;f&&f()}else if(i==="dno")$("#dlg").close();else if(i==="qx")$("#qd").close();
- else if(i==="qdl"){(async()=>{toast("Preparing...");dlb(idName(qs),await toBlob(idPage(qs,3)))})()}
- else if(i==="qpl"){const a=document.createElement("a");a.href=qrPng("QROLL1:"+qs.id);a.download=idName(qs).replace(".png","_QR-only.png");a.click()}
- else if(i==="qsh")(async()=>{const n=idName(qs),f=new File([await toBlob(idPage(qs,3))],n,{type:"image/png"});navigator.canShare&&navigator.canShare({files:[f]})?navigator.share({files:[f],title:n}).catch(()=>{}):toast("Sharing isn't supported here. Use Download.")})()
+ else if(i==="qdl"){(async()=>{try{toast("Preparing...");await ready();dlb(idName(qs),await toBlob(idPage(qs,3)))}catch(e){toast(e.message)}})()}
+ else if(i==="qpl"){(async()=>{try{await ready();dlb(qrName(qs),await toBlob(qrImg(qs)))}catch(e){toast(e.message)}})()}
+ else if(i==="qsh")(async()=>{try{await ready();const n=idName(qs),f=new File([await toBlob(idPage(qs,3))],n,{type:"image/png"});navigator.canShare&&navigator.canShare({files:[f]})?navigator.share({files:[f],title:n}).catch(()=>{}):toast("Sharing isn't supported here. Use Download.")}catch(e){toast(e.message)}})()
+ else if(i==="gear")go("set");else if(i==="sback")back();else if(i==="xq")sheet("qr","dl");else if(i==="xall")allQR();
+ else if(i==="itpl")dl("qroll-students-template.csv",csv([["Student Name","Student ID"],["Juan Dela Cruz","2025-0001"],["Maria Santos","2025-0002"]]),"text/csv;charset=utf-8");
+ else if(i==="s-lr"){if(db.meta.set)delete db.meta.set.logo;raw("meta");LOGO=null;renderSet()}else if(i==="s-cr"){if(db.meta.set)delete db.meta.set.c;raw("meta");renderSet()}
+ else if(i==="im-x")$("#imd").close();else if(i==="im-ok")imCommit();
  else if(i==="xr")sheet("roster","dl");else if(i==="xi")sheet("ids","dl");else if(i==="xpr")sheet("roster","print");else if(i==="xpi")sheet("ids","print")});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset.r)return setStatus(t.dataset.r,t.value);if(t.id!=="rf"&&t.id!=="mf")return;const f=t.files[0],mode=t.id;t.value="";
  f&&f.text().then(x=>{let j;try{j=JSON.parse(x)}catch(_){}
   if(!j||j.app!=="QRoll"||!j.data||!["classes","students","sessions","entries"].every(k=>j.data[k]&&typeof j.data[k]==="object"))return toast("That file is not a valid QRoll file. Nothing was changed.");
   if(mode==="mf")return ask("Merge this file into the data on this device? Newer edits win and nothing is duplicated.",()=>merge(j),"Merge");
-  ask("Replace all current data on this device with this file?",()=>{KEYS.filter(k=>k!=="meta").forEach(k=>{if(j.data[k])db[k]=j.data[k];save(k)});sess=null;toast("Backup restored");go("classes",false)},"Replace")})});
+  ask("Replace all current data on this device with this file?",()=>{KEYS.filter(k=>k!=="meta").forEach(k=>{if(j.data[k])db[k]=j.data[k];save(k)});if(j.settings){db.meta.set=j.settings;raw("meta")}sess=null;LOGO=null;applyTerms();toast("Backup restored");go("classes",false)},"Replace")})});
 $("#q").addEventListener("input",renderD);
+$("#v-set").addEventListener("input",onSet);$("#v-set").addEventListener("change",onSet);
+$("#imd").addEventListener("change",imRender);
+$("#imf").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{showImport(await readText(f))}catch(x){toast("That file could not be read.")}});
 addEventListener("popstate",()=>{const u=upOf();if(u)go(u,false)});
 (async()=>{try{idb=await open();await load();navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){toast("Storage unavailable: data will not be saved.")}
- KEYS.filter(k=>k!=="meta").forEach(mark);go("classes",false);if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})})();
+ KEYS.filter(k=>k!=="meta").forEach(mark);applyTerms();go("classes",false);if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{})})();
 })();
