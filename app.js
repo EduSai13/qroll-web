@@ -39,12 +39,13 @@ function render(){const L=active();let t=0;
  $("#list").innerHTML=L.map((c,i)=>{const n=roster(c.id).length;t+=n;return `<div class="class card" style="--i:${i}"><div class="frame">${String(i+1).padStart(2,"0")}</div><div class="info"><small>${esc(c.code)}</small><b>${esc(c.name)}</b><small>${pl(n,"student")}</small></div><button class="go" data-open="${c.id}" aria-label="Open ${esc(c.name)}"><img src="icons/go.png" alt=""></button></div>`}).join("");
  $$("#cseg button").forEach(b=>b.classList.toggle("on",b.dataset.cv===cv));{const sm=cv==="stu";$("#list").hidden=sm;$("#empty").hidden=sm||L.length>0;$("#add").hidden=sm;$("#allst").hidden=!sm;if(sm)allStudents()}{const h=new Date().getHours();$("#hello").textContent=(h<12?"Good morning":h<18?"Good afternoon":"Good evening")+" · "+new Date().toLocaleDateString(undefined,{weekday:"long",month:"short",day:"numeric"})}$("#glance").textContent=`${L.length} ${L.length===1?"class":"classes"} · ${pl(t,"student")}`}
 function renderD(){const c=db.classes[curC];if(!c)return go("classes",false);$("#dcode").textContent=c.code;$("#dname").textContent=c.name;const SB=by(entsAll(),e=>e.studentId),all=roster(curC),q=$("#q").value.trim().toLowerCase(),L=all.filter(s=>(s.name+" "+s.number).toLowerCase().includes(q));
- $("#dcount").textContent=pl(all.length,"student");$("#semp").hidden=all.length>0;
+ $("#dcount").textContent=pl(all.length,"student")+(c.start?` · starts ${c.start}, Late after ${addMin(c.start,c.grace||0)}`:"");$("#semp").hidden=all.length>0;
  $("#slist").innerHTML=L.map((s,i)=>`<div class="stu card" style="--i:${i}"><button class="info" data-sp="${s.id}"><b>${esc(s.name)}</b><small>${stLine(s,SB)}</small></button><button class="ib" data-qr="${s.id}" aria-label="QR code"><img src="icons/qr.png" alt=""></button><button class="ib" data-se="${s.id}" aria-label="Edit"><img src="icons/edit.png" alt=""></button><button class="ib" data-sr="${s.id}" aria-label="Remove"><img src="icons/del.png" alt=""></button></div>`).join("");$("#ct-stu").hidden=ct!=="stu";$("#ct-cal").hidden=ct!=="cal";$$("#dseg button").forEach(b=>b.classList.toggle("on",b.dataset.ct===ct));if(ct==="cal")renderC()}
 function submitC(){const code=$("#code").value.trim(),name=$("#name").value.trim();
  if(!code)return toast(TM()+" code is required.");if(!name)return toast(TM()+" name is required.");
  if(active().some(c=>c.id!==editC&&c.code.toLowerCase()===code.toLowerCase()))return toast("That "+TM().toLowerCase()+" code is already used.");
- if(editC){Object.assign(db.classes[editC],{code,name});toast("Changes saved")}else{const id=uniq("C","classes");db.classes[id]={id,code,name,status:"active",createdAt:new Date().toISOString()};toast(TM()+" saved")}
+ const cst=$("#cstart").value,cgr=$("#cgrace").value,ext=o=>{if(cst)o.start=cst;else delete o.start;if(cgr!=="")o.grace=Math.max(0,+cgr||0);else delete o.grace};
+ if(editC){Object.assign(db.classes[editC],{code,name});ext(db.classes[editC]);toast("Changes saved")}else{const id=uniq("C","classes");db.classes[id]={id,code,name,status:"active",createdAt:new Date().toISOString()};ext(db.classes[id]);toast(TM()+" saved")}
  save("classes");back()}
 function submitS(){const name=$("#sname").value.trim(),number=$("#snum").value.trim();
  if(!name)return toast("Full name is required.");if(!number)return toast("Student number is required.");
@@ -102,7 +103,7 @@ function onSet(e){const t=e.target,id=t.id,v=db.meta.set||(db.meta.set={});
  else return;raw("meta");applyTerms();pv()}
 function applyTerms(){const t=TM(),p=PL(),lc=t.toLowerCase(),pc=p.toLowerCase(),q=x=>$(x);
  q('nav [data-nav="classes"]').lastChild.textContent=p;q('#cseg [data-cv="cls"]').textContent=p;q("#add").lastChild.textContent=" Add "+t;q("#back").lastChild.textContent=" Back to "+pc;q("#pback").lastChild.textContent=" Back to "+lc;
- q('label[for="code"]').textContent=t+" code *";q('label[for="name"]').textContent=t+" name *";q("#empty b").textContent=`No ${pc} yet`;q("#empty p").textContent=`Tap Add ${t} to create your first ${lc}.`;q("#sempty b").textContent=`No ${pc} yet`;q("#sempty p").textContent=`Create a ${lc} and add students first.`;q('label[for="sclass"]').textContent=t}
+ q('label[for="code"]').textContent=t+" code *";q('label[for="name"]').textContent=t+" name *";q("#empty b").textContent=`No ${pc} yet`;q("#empty p").textContent=`Tap Add ${t} to create your first ${lc}.`;q("#sempty b").textContent=`No ${pc} yet`;q("#sempty p").textContent=`Create a ${lc} and add students first.`;q('label[for="sclass"]').textContent=t;q('#smode [data-sm="all"]').textContent="All "+pc;q('#smode [data-sm="one"]').textContent="One "+lc;modeUI()}
 // CSV import
 const readText=async f=>{const b=await f.arrayBuffer();try{return new TextDecoder("utf-8",{fatal:true}).decode(b)}catch(e){return new TextDecoder("windows-1252").decode(b)}};
 function parseCSV(t){t=t.replace(/^\ufeff/,"");const l1=t.split(/\r?\n/)[0]||"",d=[",",";","\t"].map(c=>[c,l1.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0],rows=[];let r=[],f="",q=false;
@@ -127,31 +128,56 @@ const startCam=async()=>{if(stream)return;try{stream=await navigator.mediaDevice
 const stop=()=>{stream&&stream.getTracks().forEach(t=>t.stop());stream=null};
 function tick(){if(!stream)return;const v=$("#vid");if(v.readyState>=2&&v.videoWidth){const c=$("#cv"),w=c.width=480,h=c.height=Math.round(480*v.videoHeight/v.videoWidth),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(v,0,0,w,h);const r=jsQR(x.getImageData(0,0,w,h).data,w,h);if(r&&r.data)hit(r.data)}setTimeout(tick,150)}
 function say(m,k){const r=$("#res");r.textContent=m;r.className="res "+(k||"");r.style.animation="none";r.offsetWidth;r.style.animation="";if(k==="ok"){const c=$(".cam");c.classList.remove("hit");c.offsetWidth;c.classList.add("hit")}}
-const sEntries=()=>Object.values(db.entries).filter(e=>e.sessionId===sess.id);
+let sm="all",AR=null,RV=null;
+const sEntries=()=>Object.values(db.entries).filter(e=>e.sessionId===sess.id),cs_=()=>sess||(RV&&db.sessions[RV]),pad2=n=>String(n).padStart(2,"0");
+// Finds (or creates) today's session for a class. A class's own start time and grace win over the scanning defaults.
+function sessFor(cid){const c=db.classes[cid],id="X"+cid+"_"+today();let se=db.sessions[id]||Object.values(db.sessions).find(x=>x.classId===cid&&x.date===today()&&x.checkpoint==="Morning"),re=false;
+ if(!se){se=db.sessions[id]={id,classId:cid,date:today(),checkpoint:"Morning",start:c.start||AR.start,grace:c.grace!=null?c.grace:AR.grace,state:"open"};save("sessions")}else if(se.state==="closed"){se.state="open";save("sessions");re=true}
+ return[se,re]}
 function hit(t){if(t===last.t&&Date.now()-last.at<2500)return;last={t,at:Date.now()};
  const m=/^QROLL1:(S\w+)$/.exec(t);if(!m)return say("Invalid QR code: this is not a QRoll ID.","bad");
  const s=db.students[m[1]];if(!s)return say("Unknown QR code: no matching student on this device.","bad");
- if(s.classId!==sess.classId)return say(`${s.name} is not in this class.`,"bad");
  if(s.status==="archived")return say(`${s.name} was removed from the roster.`,"bad");
- const k=sess.id+":"+s.id,e=db.entries[k];if(e)return say(`Already recorded: ${s.name} (${e.status}, ${e.time.slice(0,5)}).`,"warn");
- const tm=nowT(),late=tm.slice(0,5)>addMin(sess.start,sess.grace);
- db.entries[k]={sessionId:sess.id,studentId:s.id,classId:s.classId,status:late?"Late":"Present",source:"scan",time:tm,note:""};save("entries");
- navigator.vibrate&&navigator.vibrate(60);say(`${s.name}: ${late?"Late":"Present"}`,"ok");progress()}
-function progress(){const E=sEntries(),c=db.classes[sess.classId];$("#cnt").textContent=`FRAME ${String(E.length).padStart(2,"0")} / ${String(roster(sess.classId).length).padStart(2,"0")} recorded`;
- $("#sinfo").textContent=`${c.code} · ${sess.date} · starts ${sess.start}, Late after ${addMin(sess.start,sess.grace)}`;
- $("#recent").innerHTML=E.sort((a,b)=>a.time<b.time?1:-1).slice(0,5).map(e=>`<div class="card" style="margin-bottom:6px">${esc(db.students[e.studentId].name)} · ${e.status} · ${e.time.slice(0,5)}</div>`).join("")||"<p>No scans yet.</p>";
- $("#rlist").innerHTML=roster(sess.classId).map(s=>{const e=db.entries[sess.id+":"+s.id],v=e?e.status:"";return `<div class="rv"><span>${esc(s.name)}<small>${esc(s.number)}</small></span><select data-r="${s.id}">${["","Present","Late","Absent","Excused"].map(o=>`<option value="${o}"${o===v?" selected":""}>${o||"Not recorded"}</option>`).join("")}</select></div>`}).join("")}
-function setStatus(id,v){const k=sess.id+":"+id,old=db.entries[k];
- if(!v)delete db.entries[k];else{const note=old?(prompt("Reason for this change (optional)")||""):"";db.entries[k]={sessionId:sess.id,studentId:id,classId:sess.classId,status:v,source:old?"correction":"manual",time:old?old.time:nowT(),note:note||(old?old.note:"")}}
+ const c=db.classes[s.classId];let se=sess,re=false;
+ if(AR){if(!c||c.status==="archived")return say(`${s.name}'s ${TM().toLowerCase()} was removed.`,"bad");[se,re]=sessFor(s.classId)}else if(s.classId!==sess.classId)return say(`${s.name} is not in this ${TM().toLowerCase()}.`,"bad");
+ const k=se.id+":"+s.id,e=db.entries[k],tag=AR?" · "+c.code:"";if(e&&e.source!=="finalized")return say(`Already recorded: ${s.name}${tag} (${e.status}, ${e.time.slice(0,5)}).`,"warn");
+ const tm=nowT(),late=tm.slice(0,5)>addMin(se.start,se.grace);
+ db.entries[k]={sessionId:se.id,studentId:s.id,classId:s.classId,status:late?"Late":"Present",source:e?"correction":"scan",time:tm,note:e?"Scanned after the session was closed":""};save("entries");
+ navigator.vibrate&&navigator.vibrate(60);say(`${s.name}${tag}: ${late?"Late":"Present"}${re?" (session reopened)":""}`,"ok");progress()}
+function progress(){const lc=TM().toLowerCase(),pc=PL().toLowerCase();
+ if(AR){const EB=by(Object.values(db.entries),e=>e.sessionId),mx=E=>E.reduce((m,e)=>e.time>m?e.time:m,""),rows=Object.values(db.sessions).filter(x=>x.date===today()&&x.checkpoint==="Morning"&&db.classes[x.classId]).map(x=>({x,E:EB[x.id]||[]})).filter(r=>r.E.length).sort((a,b)=>mx(a.E)<mx(b.E)?1:-1),tot=rows.reduce((n,r)=>n+r.E.length,0);
+  $("#sinfo").textContent=`All ${pc} · ${today()} · default start ${AR.start}, Late after ${addMin(AR.start,AR.grace)}. A ${lc} with its own start time uses that instead.`;
+  $("#cnt").textContent=`FRAME ${pad2(tot)} · ${rows.length} ${rows.length===1?lc:pc}`;$("#rh").textContent="By "+lc;
+  $("#recent").innerHTML=rows.map(({x,E})=>{const c=db.classes[x.classId];return `<div class="card" style="margin-bottom:12px"><div class="rv"><span><b>${esc(c.code)}</b> · ${esc(c.name)}<small>${E.length} of ${roster(x.classId).length} recorded${x.state==="closed"?" · closed":""} · Late after ${addMin(x.start,x.grace)}</small></span><button class="btn ghost sm" data-rv="${x.id}">Review</button></div>${[...E].sort((a,b)=>a.time<b.time?1:-1).slice(0,3).map(e=>`<small>${esc(db.students[e.studentId].name)} · ${e.status} · ${e.time.slice(0,5)}</small>`).join("")}</div>`}).join("")||"<p>No scans yet. Scan any student's QR code.</p>";
+  $("#srev").hidden=true;$("#sclose").hidden=true;$("#sfin").hidden=false;$("#rv-x").hidden=false;$("#rev").hidden=!RV}
+ else{const E=sEntries(),c=db.classes[sess.classId];$("#rh").textContent="Recent scans";$("#cnt").textContent=`FRAME ${pad2(E.length)} / ${pad2(roster(sess.classId).length)} recorded`;
+  $("#sinfo").textContent=`${c.code} · ${sess.date} · starts ${sess.start}, Late after ${addMin(sess.start,sess.grace)}`;
+  $("#recent").innerHTML=E.sort((a,b)=>a.time<b.time?1:-1).slice(0,5).map(e=>`<div class="card" style="margin-bottom:6px">${esc(db.students[e.studentId].name)} · ${e.status} · ${e.time.slice(0,5)}</div>`).join("")||"<p>No scans yet.</p>";
+  $("#srev").hidden=false;$("#sclose").hidden=false;$("#sfin").hidden=true;$("#rv-x").hidden=true}
+ const r=cs_();if(r){$("#rvt").textContent=db.classes[r.classId].code;$("#rlist").innerHTML=roster(r.classId).map(s=>{const e=db.entries[r.id+":"+s.id],v=e?e.status:"";return `<div class="rv"><span>${esc(s.name)}<small>${esc(s.number)}</small></span><select data-r="${s.id}">${["","Present","Late","Absent","Excused"].map(o=>`<option value="${o}"${o===v?" selected":""}>${o||"Not recorded"}</option>`).join("")}</select></div>`}).join("")}}
+function setStatus(id,v){const r=cs_(),k=r.id+":"+id,old=db.entries[k];
+ if(!v)delete db.entries[k];else{const note=old?(prompt("Reason for this change (optional)")||""):"";db.entries[k]={sessionId:r.id,studentId:id,classId:r.classId,status:v,source:old?"correction":"manual",time:old?old.time:nowT(),note:note||(old?old.note:"")}}
  save("entries");progress()}
+function modeUI(){const a=sm==="all",lc=TM().toLowerCase(),pc=PL().toLowerCase();$$("#smode button").forEach(b=>b.classList.toggle("on",b.dataset.sm===sm));$("#sone").hidden=a;
+ $("#smh").textContent=a?`Scan anyone, in any order. The app finds each student's ${lc} automatically and groups the scans by ${lc}.`:`Scan one ${lc} at a time.`;
+ $("#lst").textContent=a?`Default start time (for any ${lc} with no start time of its own)`:"First period starts";$("#lgr").textContent=a?"Default minutes before Late":"Minutes allowed before Late"}
 function openScan(){const L=active();$("#sclass").innerHTML=L.map(c=>`<option value="${c.id}">${esc(c.code)} · ${esc(c.name)}</option>`).join("");
- $("#sempty").hidden=L.length>0;$("#ssetup").hidden=!L.length||!!sess;$("#slive").hidden=!sess;if(sess){progress();startCam()}}
-function begin(){const cid=$("#sclass").value;if(!roster(cid).length)return toast("Add students to this class first.");
+ $("#sempty").hidden=L.length>0;const live=!!(sess||AR);$("#ssetup").hidden=!L.length||live;$("#slive").hidden=!live;modeUI();if(live){progress();startCam()}}
+function begin(){if(sm==="all"){if(!active().some(c=>roster(c.id).length))return toast("Add students first.");AR={start:$("#sstart").value||"07:30",grace:Math.max(0,+$("#sgrace").value||0)};sess=null;RV=null;last={t:"",at:0};say("Point the camera at any student's QR code.");return openScan()}
+ const cid=$("#sclass").value;if(!roster(cid).length)return toast("Add students to this class first.");const c=db.classes[cid];AR=null;
  let s=Object.values(db.sessions).find(x=>x.classId===cid&&x.date===today()&&x.checkpoint==="Morning");
- if(!s){const id="X"+cid+"_"+today();s=db.sessions[id]={id,classId:cid,date:today(),checkpoint:"Morning",start:$("#sstart").value||"07:30",grace:Math.max(0,+$("#sgrace").value||0),state:"open"}}else s.state="open";
+ if(!s){const id="X"+cid+"_"+today();s=db.sessions[id]={id,classId:cid,date:today(),checkpoint:"Morning",start:c.start||$("#sstart").value||"07:30",grace:c.grace!=null?c.grace:Math.max(0,+$("#sgrace").value||0),state:"open"}}else s.state="open";
  save("sessions");sess=s;last={t:"",at:0};say("Point the camera at a student's QR code.");openScan()}
 function closeSess(){const miss=roster(sess.classId).filter(s=>!db.entries[sess.id+":"+s.id]);
  ask(`Close this session? ${pl(miss.length,"student")} without a record will be marked Absent.`,()=>{miss.forEach(s=>db.entries[sess.id+":"+s.id]={sessionId:sess.id,studentId:s.id,classId:sess.classId,status:"Absent",source:"finalized",time:nowT(),note:""});sess.state="closed";save("entries");save("sessions");sess=null;toast("Session closed");go("dash",false)},"Close session")}
+// Finish in scan-everyone mode: only classes with at least one scan today are offered, and each is closed explicitly.
+const openWithScans=()=>Object.values(db.sessions).filter(x=>x.date===today()&&x.checkpoint==="Morning"&&x.state==="open"&&db.classes[x.classId]&&Object.values(db.entries).some(e=>e.sessionId===x.id));
+function openFin(){const ss=openWithScans();if(!ss.length)return toast("No open sessions with scans to close.");
+ $("#fl").innerHTML=ss.map(x=>{const c=db.classes[x.classId],R_=roster(x.classId),miss=R_.filter(s=>!db.entries[x.id+":"+s.id]).length;return `<label class="chk"><input type="checkbox" data-fc="${x.id}" checked><span><b>${esc(c.code)}</b> · ${esc(c.name)}<small>${R_.length-miss} recorded · ${miss} not scanned will be marked Absent</small></span></label>`}).join("");$("#fd").showModal()}
+function doFin(){const ids=[...$$("#fl [data-fc]")].filter(i=>i.checked).map(i=>i.dataset.fc);$("#fd").close();if(!ids.length)return;
+ ids.forEach(id=>{const x=db.sessions[id];roster(x.classId).filter(s=>!db.entries[x.id+":"+s.id]).forEach(s=>db.entries[x.id+":"+s.id]={sessionId:x.id,studentId:s.id,classId:x.classId,status:"Absent",source:"finalized",time:nowT(),note:""});x.state="closed"});
+ save("entries");save("sessions");RV=null;toast(pl(ids.length,TM().toLowerCase())+" closed");if(!openWithScans().length){AR=null;stop();go("dash",false)}else progress()}
+function stopRound(){sess=null;AR=null;RV=null;stop();openScan()}
 // dashboard: every number comes from saved entries of closed sessions
 const cu=(el,to)=>{if(!el||to==null||matchMedia("(prefers-reduced-motion:reduce)").matches)return;const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/700);el.textContent=Math.round(to*p)+"%";p<1&&requestAnimationFrame(f)})(t0)};
 let cv="cls",ct="stu",cm="month",an={m:"today",day:today()},cd={day:today()},sp={id:null,day:today()};
@@ -203,14 +229,16 @@ function exp(kind){let rows;if(kind==="s")rows=[["student_id","student_number","
 document.addEventListener("click",e=>{const t=e.target.closest("button"),d=t&&t.dataset,i=t&&t.id;if(!t)return;
  if(d.open){curC=d.open;go("detail")}else if(d.nav){go(d.nav,false)}
  else if(d.am){an.m=d.am;renderDash()}
+ else if(d.sm){sm=d.sm;modeUI()}else if(d.rv){RV=d.rv;progress();$("#rev").scrollIntoView&&$("#rev").scrollIntoView({behavior:"smooth"})}
+ else if(i==="rv-x"){RV=null;progress()}else if(i==="sfin")openFin();else if(i==="fd-x")$("#fd").close();else if(i==="fd-ok")doFin();else if(i==="sstop")stopRound();
  else if(d.sh){const[k,n]=d.sh.split(":"),v=+n;if(k==="dm")an.day=addM(an.day,v);else if(k==="dw")an.day=addD(an.day,7*v);else if(k==="cm")cd.day=addM(cd.day,v);else if(k==="cw")cd.day=addD(cd.day,7*v);else sp.day=addM(sp.day,v);R[cur]()}
  else if(d.day){if(cur==="dash"){an.day=d.day;renderDash()}else if(cur==="detail"){cd.day=d.day;renderD()}}
  else if(d.ct){ct=d.ct;renderD()}else if(d.cm){cm=d.cm;renderC()}else if(d.cv){cv=d.cv;render()}
  else if(d.sp){sp={id:d.sp,day:today()};curC=db.students[d.sp].classId;go("sprof")}
  else if(d.qr)showQR(d.qr);else if(d.se){editS=d.se;const s=db.students[editS];$("#sftitle").textContent="Edit Student";$("#ssave").textContent="Save Changes";$("#sname").value=s.name;$("#snum").value=s.number;go("sform")}
  else if(d.sr){const s=db.students[d.sr];ask(`Remove ${s.name} from this class? Attendance history is kept.`,()=>{s.status="archived";save("students");renderD();toast("Student removed")})}
- else if(i==="add"){editC=null;$("#ftitle").textContent="Add "+TM();$("#save").textContent="Save "+TM();$("#code").value=$("#name").value="";go("form")}
- else if(i==="edit"){editC=curC;const c=db.classes[curC];$("#ftitle").textContent="Edit "+TM();$("#save").textContent="Save Changes";$("#code").value=c.code;$("#name").value=c.name;go("form")}
+ else if(i==="add"){editC=null;$("#ftitle").textContent="Add "+TM();$("#save").textContent="Save "+TM();$("#code").value=$("#name").value=$("#cstart").value=$("#cgrace").value="";go("form")}
+ else if(i==="edit"){editC=curC;const c=db.classes[curC];$("#ftitle").textContent="Edit "+TM();$("#save").textContent="Save Changes";$("#code").value=c.code;$("#name").value=c.name;$("#cstart").value=c.start||"";$("#cgrace").value=c.grace!=null?c.grace:"";go("form")}
  else if(i==="save")submitC();else if(i==="cancel"||i==="scancel"||i==="back"||i==="pback")back();
  else if(i==="remove")ask(`Remove ${db.classes[curC].code} from your class list? Its students and attendance history are kept.`,()=>{db.classes[curC].status="archived";save("classes");toast(TM()+" removed");back()});
  else if(i==="sadd"){editS=null;$("#sftitle").textContent="Add Student";$("#ssave").textContent="Save Student";$("#sname").value=$("#snum").value="";go("sform")}
